@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+button, .x { position: absolute; width: 100px; height: 40px; }
+</style></head><body>
+<pre id="out">RUNNING</pre>
+<div id="stage">
+<button id="a" style="left:100px;top:100px">a</button>
+<button id="b" style="left:300px;top:100px">b</button>
+<button id="c" style="left:500px;top:100px">c</button>
+<button id="d" style="left:100px;top:200px">d</button>
+<button id="e" style="left:300px;top:200px">e</button>
+<button id="f" style="left:500px;top:200px">f</button>
+<button id="hidden" style="display:none">hidden</button>
+<div id="g" class="x" style="left:300px;top:300px" onclick="void 0">g</div>
+<a id="link" class="x" style="left:500px;top:300px" href="#x" target="_blank">link</a>
+<div style="position:absolute;left:700px;top:450px;width:200px">
+<form id="form" target="_blank" action="#f"></form>
+<iframe name="player" style="display:none"></iframe>
+<a id="named" href="#n" target="janela">named</a>
+<a id="inframe" href="#p" target="player">player</a>
+<a id="nobase" href="#b">base</a>
+<input id="field" type="text">
+<ul id="lista" style="display:none"><li id="item" class="canal" onclick="window.__ran = (window.__ran || 0) + 1">TV Teste   Um</li></ul>
+</div>
+</div>
+<base id="base">
+<script>
+var nativeCalls = 0;
+window.open = function () { nativeCalls++; return null; };
+</script>
+<script src="../app/src/main/assets/spatialnav.js"></script>
+<script src="../app/src/main/assets/spatialnav.js"></script>
+<script>
+var n = 0;
+function check(cond, name) { if (!cond) throw new Error(name); n++; }
+function id() { var el = window.__tvNav.current(); return el ? el.id : null; }
+try {
+  var nav = window.__tvNav;
+  check(nav.move('down') === 'moved' && id() === 'a', 'first focuses a, got ' + id());
+  check(nav.move('right') === 'moved' && id() === 'b', 'right to b, got ' + id());
+  check(nav.move('down') === 'moved' && id() === 'e', 'down to e, got ' + id());
+  nav.move('left');
+  check(id() === 'd', 'left to d, got ' + id());
+  check(nav.move('left') === 'none', 'nothing left of d');
+  check(/^tap:0\.\d+:0\.\d+$/.test(nav.activate()), 'activate: ' + nav.activate());
+  nav.move('down');
+  check(id() === 'g', 'onclick div reachable, got ' + id());
+  document.getElementById('g').remove();
+  check(nav.move('right') === 'moved' && document.contains(nav.current()), 'recovers after removal');
+  var seen = [];
+  ['right','right','down','down','left','left','up','up'].forEach(function (d) { nav.move(d); seen.push(id()); });
+  check(seen.indexOf('hidden') === -1, 'hidden never focused');
+  var link = document.getElementById('link');
+  link.addEventListener('click', function (ev) { ev.preventDefault(); });
+  link.click();
+  check(link.target === '_self', 'blank target rewritten');
+  check(nav.playPause() === 'none', 'no video');
+  function clickLink(name) {
+    var a = document.getElementById(name);
+    a.addEventListener('click', function (ev) { ev.preventDefault(); });
+    a.click();
+    return a.getAttribute('target');
+  }
+  check(clickLink('named') === '_self', 'named window rewritten');
+  check(clickLink('inframe') === 'player', 'link into player frame kept');
+  document.getElementById('base').setAttribute('target', '_blank');
+  check(clickLink('nobase') === '_self', 'base target rewritten');
+  var form = document.getElementById('form');
+  form.addEventListener('submit', function (ev) { ev.preventDefault(); });
+  form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  check(form.getAttribute('target') === '_self', 'form target rewritten');
+  window.open('#interna');
+  check(location.hash === '#interna' && nativeCalls === 0, 'same site window.open stays here');
+  window.open('https://anuncio.example/');
+  check(location.hash === '#interna' && nativeCalls === 1, 'other site goes to native blocker');
+  var field = document.getElementById('field');
+  field.focus();
+  var typed = 0;
+  field.addEventListener('input', function () { typed++; });
+  check(nav.type('final de "hoje"') === 'moved' && field.value === 'final de "hoje"' && typed === 1, 'type fills field');
+  field.blur();
+  check(nav.type('x') === 'none', 'type without field');
+  // Canal lembrado: guarda o último item clicado e o reencontra, mesmo escondido.
+  var item = document.getElementById('item');
+  item.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  var action = JSON.parse(nav.lastAction());
+  var step = action.steps[action.steps.length - 1];
+  check(step.s === 'TV Teste Um' && /__ran/.test(step.x) && action.steps.length <= 3, 'last click recorded: ' + nav.lastAction());
+  check(action.title === 'TV Teste Um', 'title is the longest short label: ' + action.title);
+  var lastJson = JSON.stringify(step);
+  window.__ran = 0;
+  check(nav.replay(JSON.stringify({ s: 'Outro', x: '', a: '', t: 'LI' })) === 'none', 'replay unknown item');
+  check(nav.replay(lastJson) === 'moved' && window.__ran === 1, 'replay clicks hidden item');
+  document.getElementById('lista').style.display = 'block';
+  var replay = nav.replay(lastJson);
+  check(/^tap:0\.\d+:0\.\d+$/.test(replay) && window.__ran === 1, 'replay visible item gives tap: ' + replay);
+  // Tela cheia do vídeo: ignora vídeo minúsculo, alterna e restaura o estilo.
+  document.body.insertAdjacentHTML('beforeend',
+    '<div id="ctx" style="position:sticky;top:0;z-index:1"><div id="vwrap" style="width:300px;height:160px"><video id="vid" width="300" height="160"></video></div></div>' +
+    '<div id="bar" style="position:fixed;left:0;top:0;width:100%;height:100%;z-index:5;background:#c00"></div>' +
+    '<video id="tiny" width="10" height="10"></video>');
+  var wrap = document.getElementById('vwrap');
+  check(document.elementFromPoint(100, 100).id === 'bar', 'bar covers before');
+  check(nav.fullscreen() === 'on' && getComputedStyle(wrap).position === 'fixed', 'fullscreen on');
+  check(document.elementFromPoint(100, 100).id !== 'bar', 'player rises above other sticky or fixed parts');
+  check(getComputedStyle(wrap).width === window.innerWidth + 'px', 'fills window');
+  check(getComputedStyle(document.getElementById('vid')).width === window.innerWidth + 'px', 'video fills the box');
+  check(nav.fullscreen() === 'off' && getComputedStyle(wrap).position !== 'fixed' && wrap.getAttribute('style') === 'width:300px;height:160px', 'fullscreen off restores');
+  check(document.getElementById('ctx').getAttribute('style') === 'position:sticky;top:0;z-index:1', 'parents restored');
+  document.getElementById('vid').remove();
+  document.getElementById('ctx').remove();
+  document.getElementById('bar').remove();
+  document.getElementById('tiny').remove();
+  check(nav.fullscreen() === 'none', 'no big video');
+  document.getElementById('stage').remove();
+  check(nav.move('down') === 'none', 'empty page');
+  // Camada invisível que cobre a tela (captura o primeiro clique) é removida.
+  var trap = document.createElement('div');
+  trap.id = 'trap';
+  trap.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;opacity:0;z-index:2147483647';
+  document.body.appendChild(trap);
+  var legit = document.createElement('div');
+  legit.id = 'legit';
+  legit.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;opacity:1;background:#333';
+  document.body.appendChild(legit);
+  setTimeout(function () {
+    try {
+      check(!document.getElementById('trap'), 'invisible overlay removed');
+      check(!!document.getElementById('legit'), 'visible overlay kept');
+      document.getElementById('out').textContent = 'PASS ' + n + '/' + n;
+    } catch (err) {
+      document.getElementById('out').textContent = 'FAIL ' + err.message;
+    }
+  }, 300);
+
+} catch (err) {
+  document.getElementById('out').textContent = 'FAIL ' + err.message;
+}
+</script>
+</body></html>
